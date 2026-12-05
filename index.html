@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Smart City Smart Solution</title>
+    <link rel="stylesheet" href="style.css" />
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.0/css/all.min.css"
+    />
+  </head>
+  <body>
+    <header class="header">
+      <div class="container header-inner">
+        <h1><i class="fa-solid fa-city"></i> Smart City Smart Solution</h1>
+        <p>Report civic issues, vote on priorities, and track city improvements.</p>
+      </div>
+    </header>
+
+    <main class="container grid">
+      <!-- Login Card -->
+      <section class="card">
+        <h2><i class="fa-solid fa-right-to-bracket"></i> Portal Login</h2>
+        <div class="role-tabs">
+          <button type="button" class="tab-btn active" data-role="public">Public Login</button>
+          <button type="button" class="tab-btn" data-role="authority">Authority Login</button>
+        </div>
+
+        <form id="loginForm" class="form">
+          <div class="input-group">
+            <i class="fa-solid fa-user"></i>
+            <input type="text" id="username" placeholder="Username" required />
+          </div>
+          <div class="input-group">
+            <i class="fa-solid fa-lock"></i>
+            <input type="password" id="password" placeholder="Password" required />
+          </div>
+          <button type="submit" class="btn btn-primary">Login</button>
+        </form>
+        <p id="loginStatus" class="status-msg"></p>
+      </section>
+
+      <!-- Vote Card -->
+      <section class="card">
+        <h2><i class="fa-solid fa-thumbs-up"></i> Vote for Priority Issue</h2>
+        <p class="card-desc">Support urgent city maintenance requests by casting your vote.</p>
+        <div class="vote-box">
+          <button type="button" id="voteBtn" class="btn btn-accent">
+            <i class="fa-solid fa-check-to-slot"></i> Cast Vote
+          </button>
+          <p id="voteCount" class="vote-count">Total Votes: 0</p>
+        </div>
+      </section>
+
+      <!-- Report Issue Card -->
+      <section class="card full-width">
+        <h2><i class="fa-solid fa-triangle-exclamation"></i> Report an Issue</h2>
+        <form id="reportForm" class="form">
+          <div class="form-row">
+            <div class="field">
+              <label for="issueType">Issue Category</label>
+              <select id="issueType">
+                <option value="Road Cleaning">Road Cleaning</option>
+                <option value="Water Leakage">Water Leakage</option>
+                <option value="Street Light Issue">Street Light Issue</option>
+                <option value="Garbage Collection">Garbage Collection</option>
+              </select>
+            </div>
+            <div class="field">
+              <label for="location">Location</label>
+              <input type="text" id="location" placeholder="Enter area / street name" required />
+            </div>
+          </div>
+          <div class="field">
+            <label for="description">Description</label>
+            <textarea id="description" rows="3" placeholder="Describe the issue..." required></textarea>
+          </div>
+          <button type="submit" class="btn btn-primary">Submit Issue</button>
+        </form>
+        <p id="status" class="status-msg"></p>
+
+        <div id="issuesListWrap" class="issues-wrap" hidden>
+          <h3>Recent Reported Issues</h3>
+          <ul id="issuesList" class="issues-list"></ul>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      const API_BASE = "http://localhost:3000";
+      let selectedRole = "public";
+
+      // Role tabs
+      document.querySelectorAll(".tab-btn").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          document.querySelectorAll(".tab-btn").forEach((b) => b.classList.remove("active"));
+          btn.classList.add("active");
+          selectedRole = btn.dataset.role;
+        });
+      });
+
+      // Login handler
+      document.getElementById("loginForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const username = document.getElementById("username").value.trim();
+        const password = document.getElementById("password").value;
+        const loginStatus = document.getElementById("loginStatus");
+
+        try {
+          const res = await fetch(`${API_BASE}/login`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, password, role: selectedRole }),
+          });
+          const data = await res.json();
+          loginStatus.textContent = data.message || `Logged in as ${username} (${selectedRole})`;
+          loginStatus.className = "status-msg success";
+        } catch {
+          loginStatus.textContent = `Signed in locally as ${username} (${selectedRole} mode).`;
+          loginStatus.className = "status-msg success";
+        }
+      });
+
+      // Vote handler with localStorage fallback
+      const voteCountEl = document.getElementById("voteCount");
+      let localVotes = Number(localStorage.getItem("smartCityVotes") || 0);
+      voteCountEl.textContent = `Total Votes: ${localVotes}`;
+
+      document.getElementById("voteBtn").addEventListener("click", async () => {
+        try {
+          const res = await fetch(`${API_BASE}/vote`, { method: "POST" });
+          const data = await res.json();
+          localVotes = data.totalVotes ?? localVotes + 1;
+        } catch {
+          localVotes += 1;
+        }
+        localStorage.setItem("smartCityVotes", String(localVotes));
+        voteCountEl.textContent = `Total Votes: ${localVotes}`;
+      });
+
+      // Issue report handler with localStorage fallback
+      const issuesListWrap = document.getElementById("issuesListWrap");
+      const issuesList = document.getElementById("issuesList");
+      const savedIssues = JSON.parse(localStorage.getItem("smartCityIssues") || "[]");
+
+      function renderIssues() {
+        if (savedIssues.length === 0) {
+          issuesListWrap.hidden = true;
+          return;
+        }
+        issuesListWrap.hidden = false;
+        issuesList.innerHTML = savedIssues
+          .slice()
+          .reverse()
+          .map(
+            (item) =>
+              `<li><strong>${item.issueType}</strong> &bull; ${item.location}<br><span>${item.description}</span></li>`
+          )
+          .join("");
+      }
+      renderIssues();
+
+      document.getElementById("reportForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const issueType = document.getElementById("issueType").value;
+        const location = document.getElementById("location").value.trim();
+        const description = document.getElementById("description").value.trim();
+        const statusEl = document.getElementById("status");
+
+        try {
+          await fetch(`${API_BASE}/report`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ issueType, location, description }),
+          });
+          statusEl.textContent = "Issue submitted successfully.";
+        } catch {
+          statusEl.textContent = "Issue saved locally (offline/demo mode).";
+        }
+
+        statusEl.className = "status-msg success";
+        savedIssues.push({ issueType, location, description });
+        localStorage.setItem("smartCityIssues", JSON.stringify(savedIssues));
+        renderIssues();
+        document.getElementById("reportForm").reset();
+      });
+    </script>
+  </body>
+</html>
